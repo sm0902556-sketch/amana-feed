@@ -252,7 +252,7 @@ function home(){
   <img class="banner" src="${db.settings.banner||BANNER}" alt="${esc(db.settings.name)}">
   <p class="muted" style="text-align:center;margin:-4px 0 10px">${new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p>
   <div class="tiles">
-   ${T('sale','🧾','فاتورة بيع','#2f5d34')}${T('purchase','📥','فاتورة شراء','#c99a3b')}${T('items','🌽','الأصناف','#d4a017')}
+   ${T('sale','🧾','فاتورة بيع','#2f5d34')}${T('purchase','📥','فاتورة شراء','#c99a3b')}${T('invoices/edit','✏️','تعديل فاتورة','#1f5fa8')}${T('items','🌽','الأصناف','#d4a017')}
    ${T('parties','👥','العملاء','#1f5fa8')}${T('parties/supplier','🚚','الموردين','#7b4fa8')}${T('cash','💰','الخزينة','#0f8a6b')}${T('capital','🏦','رأس المال','#8a6420')}${T('mfg','🏭','التصنيع','#a0522d')}
    ${T('invoices','📄','الفواتير','#555')}${T('reports','📊','التقارير','#c0392b')}${T('settings','⚙️','الإعدادات','#666')}
   </div>
@@ -273,10 +273,11 @@ function home(){
   <div class="card"><h2>آخر الفواتير <a class="btn o s" href="#invoices">الكل</a></h2>${invTable(db.invoices.slice(-8).reverse())}</div>
   ${footer()}`;
 }
+function invMatch(i,q){const p=party(i.partyId);return String(i.no)===q||(p?p.name:'نقدي').includes(q)||(p&&(p.code===q||(p.phone||'').includes(q)))||i.lines.some(l=>(l.name||'').includes(q)||l.code===q)}
 function invTable(list){
   if(!list.length)return '<p class="muted">مفيش فواتير لسه</p>';
-  return `<div class="tbl"><table><tr><th>رقم</th><th>النوع</th><th>التاريخ</th><th>الجهة</th><th>الإجمالي</th><th>المدفوع</th><th>الباقي</th></tr>
-  ${list.map(i=>{const tot=invTotal(i),rem=n2(tot-(+i.paid||0));return `<tr class="click" onclick="location.hash='edit/${i.id}'"><td>${i.no}</td><td>${i.type==='sale'?'<span class="badge g">بيع</span>':'<span class="badge" style="background:var(--w)">شراء</span>'}</td><td>${i.date}</td><td>${esc(party(i.partyId)?.name||'نقدي')}</td><td>${fm(tot)}</td><td>${fm(i.paid)}</td><td class="${rem>0?'neg':''}">${fm(rem)}</td></tr>`}).join('')}</table></div>`;
+  return `<div class="tbl"><table><tr><th>رقم</th><th>النوع</th><th>التاريخ</th><th>كود</th><th>الجهة</th><th>الإجمالي</th><th>المدفوع</th><th>الباقي</th><th></th></tr>
+  ${list.map(i=>{const tot=invTotal(i),rem=n2(tot-(+i.paid||0));return `<tr class="click" onclick="location.hash='edit/${i.id}'"><td>${i.no}</td><td>${i.type==='sale'?'<span class="badge g">بيع</span>':'<span class="badge" style="background:var(--w)">شراء</span>'}</td><td>${i.date}</td><td>${esc(party(i.partyId)?.code||'')}</td><td>${esc(party(i.partyId)?.name||'نقدي')}</td><td>${fm(tot)}</td><td>${fm(i.paid)}</td><td class="${rem>0?'neg':''}">${fm(rem)}</td><td><button class="btn o s">✏️ تعديل</button></td></tr>`}).join('')}</table></div>`;
 }
 
 /* ===================== الفاتورة ===================== */
@@ -286,11 +287,12 @@ function invoiceForm(type){cur=newInv(type);drawInv()}
 function editInvoice(id){const i=db.invoices.find(x=>x.id===id);if(!i){location.hash='invoices';return}cur=JSON.parse(JSON.stringify(i));drawInv()}
 function drawInv(){
   const sale=cur.type==='sale';const pt=sale?'customer':'supplier';
-  const opts=db.parties.filter(p=>p.type===pt).map(p=>`<option value="${p.id}" ${p.id===cur.partyId?'selected':''}>${esc(p.name)}</option>`).join('');
+  const opts=db.parties.filter(p=>p.type===pt).sort((a,b)=>(+a.code||0)-(+b.code||0)).map(p=>`<option value="${p.id}" ${p.id===cur.partyId?'selected':''}>${esc(p.code||'')} — ${esc(p.name)}</option>`).join('');
   $('#app').innerHTML=`
   <div class="card"><h2>${sale?'🧾 فاتورة بيع':'📥 فاتورة شراء'} رقم ${cur.no} ${cur.id?'<span class="badge" style="background:var(--bl)">تعديل</span>':''}</h2>
    <div class="row">
-    <div><label>${sale?'العميل':'المورد'}</label><select id="fParty" onchange="cur.partyId=this.value;drawTotals()"><option value="">${sale?'نقدي (عميل طياري)':'نقدي'}</option>${opts}</select></div>
+    <div style="flex:0 0 90px"><label>كود</label><input inputmode="numeric" placeholder="كود" value="${esc(party(cur.partyId)?.code||'')}" onchange="const p=db.parties.find(x=>x.type==='${pt}'&&x.code===this.value.trim());if(p){cur.partyId=p.id;drawInv()}else if(this.value.trim())toast('مفيش ${sale?'عميل':'مورد'} بالكود ده')"></div>
+    <div><label>${sale?'العميل':'المورد'}</label><select id="fParty" onchange="cur.partyId=this.value;drawInv()"><option value="">${sale?'نقدي (عميل طياري)':'نقدي'}</option>${opts}</select></div>
     <div style="flex:0 0 auto;min-width:0"><button class="btn o" onclick="quickParty('${pt}')">+ جديد</button></div>
     <div><label>التاريخ</label><input type="date" id="fDate" value="${cur.date}" onchange="cur.date=this.value"></div>
     ${sale?`<div><label>تاريخ الاستحقاق</label><input type="date" value="${cur.due||''}" onchange="cur.due=this.value"></div>
@@ -448,14 +450,14 @@ function sendInvWA(inv){
 function downloadInvPDF(inv){$('#busy').style.display='flex';makePDF(invHTML(inv),'فاتورة-'+inv.no).then(dl).finally(()=>$('#busy').style.display='none')}
 
 /* ===================== الفواتير ===================== */
-function invoices(){
-  $('#app').innerHTML=`<div class="card"><h2>كل الفواتير</h2>
+function invoices(arg){
+  $('#app').innerHTML=`<div class="card"><h2>${arg==='edit'?'✏️ تعديل فاتورة':'كل الفواتير'}</h2>${arg==='edit'?'<p class="muted">ابحث برقم الفاتورة أو اسم العميل أو كوده أو تليفونه أو اسم الصنف، ودوس «تعديل».</p>':''}
   <div class="row"><div><label>النوع</label><select id="ft" onchange="fl()"><option value="">الكل</option><option value="sale">بيع</option><option value="purchase">شراء</option></select></div>
   <div><label>من</label><input type="date" id="fd1" onchange="fl()"></div><div><label>إلى</label><input type="date" id="fd2" onchange="fl()"></div>
-  <div><label>بحث</label><input id="fq" placeholder="رقم أو اسم" oninput="fl()"></div></div><div id="il" style="margin-top:10px"></div></div>`;
+  <div><label>بحث</label><input id="fq" placeholder="رقم فاتورة / اسم / كود عميل / تليفون / صنف" oninput="fl()"></div></div><p class="muted" id="fcnt" style="margin-top:6px"></p><div id="il" style="margin-top:10px"></div></div>`;
   window.fl=()=>{const t=$('#ft').value,a=$('#fd1').value,b=$('#fd2').value,q=$('#fq').value.trim();
-    const l=db.invoices.filter(i=>(!t||i.type===t)&&(!a||i.date>=a)&&(!b||i.date<=b)&&(!q||String(i.no)===q||(party(i.partyId)?.name||'نقدي').includes(q))).reverse();
-    $('#il').innerHTML=invTable(l)};fl();
+    const l=db.invoices.filter(i=>(!t||i.type===t)&&(!a||i.date>=a)&&(!b||i.date<=b)&&(!q||invMatch(i,q))).reverse();
+    $('#fcnt').textContent='عدد الفواتير: '+l.length;$('#il').innerHTML=invTable(l)};fl();if(arg==='edit')$('#fq').focus();
 }
 
 /* ===================== الأصناف ===================== */
@@ -1017,6 +1019,7 @@ async function applyUpdate(){toast('⬆️ بيحدّث...');
   try{const r=await navigator.serviceWorker?.getRegistration();if(r)await r.update();const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}catch(e){}
   location.reload()}
 const NOTES=[
+  ['2.3',['زرار «تعديل فاتورة» في الرئيسية — بحث برقم الفاتورة أو اسم العميل أو كوده أو تليفونه أو الصنف','خانة كود العميل في الفاتورة: اكتب الكود والعميل يتختار لوحده']],
   ['2.2',['الشركاء بقوا جهات زي البرنامج القديم: كل شريك ليه كود وكشف حساب دائن/مدين، وتضيف أي عدد شركاء','إيصال صرف/توريد في الخزينة على أي جهة (عميل، مورد، شريك) مع طباعة الإيصال','كشف حركة الخزينة وكشف حساب أي جهة عن فترة (من تاريخ — إلى تاريخ)','أرصدة أول المدة: للخزينة والأصناف والجهات','إذن تصنيع منتجات بالتركيبة (بيخصم المكونات من المخزن) وإذن تسوية للجرد','تقرير الجرد','بيظهرلك سعر التكلفة وانت بتبيع، وبينبهك لو بتبيع بأقل منها، وسعر الشراء بيتحدّث من فاتورة الشراء']],
   ['2.1',['صفحة رأس المال: إضافة رأس مال، مسحوبات الشركاء، قيمة المصنع، والربح أو الخسارة']],
   ['2.0',['قسم البصمة بقى أول حاجة في الإعدادات، وبيقولك لو التطبيق محتاج يتحدّث']],
@@ -1104,7 +1107,7 @@ function restore(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{cons
 function resetAll(){if(prompt('⚠️ كل البيانات هتتمسح'+(ab().token?' من كل الأجهزة المتزامنة':'')+'.\nاكتب كلمة "مسح" للتأكيد')!=='مسح')return;db=defaultDB();save();route();toast('اتمسح كل شيء')}
 function logPage(){$('#app').innerHTML=`<div class="card"><h2>📝 سجل التعديلات</h2><div class="tbl"><table><tr><th>الوقت</th><th>العملية</th></tr>${db.log.map(l=>`<tr><td>${new Date(l.d).toLocaleString('ar-EG')}</td><td>${esc(l.m)}</td></tr>`).join('')}</table></div></div>`}
 
-const APP_VERSION='2.2';
+const APP_VERSION='2.3';
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
   let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloaded&&!busyUI()){reloaded=true;location.reload()}});
