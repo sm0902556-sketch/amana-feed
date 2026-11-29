@@ -901,9 +901,11 @@ window.bioLockChanged=(on,ok)=>{const c=$('#bioChk'),t=$('#bioTxt');if(c)c.check
 async function loadUsers(){const box=$('#usersBox');if(!box)return;
   try{const j=await gsCall({action:'users',app:'amana',token:ab().utoken});if(!j.ok){if(j.relogin){ab().utoken='';save();route()}throw new Error(j.err)}
     Object.assign(ab(),{role:j.role});
-    box.innerHTML=j.users.map(u=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0"><span style="font-size:20px">👤</span><b dir="ltr" style="font-size:17px">${esc(u.user)}</b><span class="chip" style="cursor:default">${esc(u.roleName)}</span>
-      ${j.role==='owner'&&u.user!==j.me?`<button class="btn r s" style="margin-right:auto" onclick="delUser('${esc(u.user)}')">مسح</button>`:''}</div>`).join('')}
+    window._ul=j;drawUsers();clearInterval(window._uit);window._uit=setInterval(()=>{if($('#usersBox'))drawUsers();else clearInterval(window._uit)},15000)}
   catch(e){box.innerHTML=`<p class="muted">⚠️ مقدرتش أجيب المستخدمين: ${esc(e.message||'مفيش نت')}</p>`}}
+function drawUsers(){const j=window._ul,box=$('#usersBox');if(!j||!box)return;
+  box.innerHTML=j.users.map(u=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;flex-wrap:wrap"><span style="font-size:20px">👤</span><div><b dir="ltr" style="font-size:17px">${esc(u.user)}</b><br>${seenBadge(u.user)}</div><span class="chip" style="cursor:default">${esc(u.roleName)}</span>
+      ${j.role==='owner'&&u.user!==j.me?`<button class="btn r s" style="margin-right:auto" onclick="delUser('${esc(u.user)}')">مسح</button>`:''}</div>`).join('')}
 function addUserModal(){modal(`<h3>+ مستخدم جديد</h3><p class="muted" style="margin-bottom:8px">المستخدم الجديد هيدخل على نفس بيانات المصنع من أي جهاز.</p>
   <div class="row"><div><label>اسم المستخدم (إنجليزي)</label><input id="nuU" dir="ltr" autocapitalize="off"></div><div><label>كلمة السر</label><input id="nuP" type="password" dir="ltr"></div></div>
   <div class="row"><div><label>الصلاحية</label><select id="nuR"><option value="staff">موظف</option><option value="owner">صاحب المصنع</option></select></div></div>
@@ -979,12 +981,13 @@ function sstSave(st){try{localStorage.setItem(SK,JSON.stringify(st))}catch(e){}}
 const PRIV=['token','email','pendingCode','user','utoken','lastSync','role','roleName'];
 function pubSettings(st){const c=JSON.parse(JSON.stringify(st));if(c.ab)PRIV.forEach(k=>delete c.ab[k]);return c}
 function snapMap(){const m={};for(const c of COLS)for(const r of db[c]||[])m[c+'|'+r.id]=JSON.stringify(r);
-  m['meta|settings']=JSON.stringify(pubSettings(db.settings));m['meta|seq']=JSON.stringify(db.seq);return m}
+  m['meta|settings']=JSON.stringify(pubSettings(db.settings));m['meta|seq']=JSON.stringify(db.seq);for(const [k,v] of Object.entries(db.seen||{}))m['meta|seen.'+k]=JSON.stringify(v);return m}
 function applyRec(x){
   const i=x.k.indexOf('|'),col=x.k.slice(0,i),id=x.k.slice(i+1);
   if(col==='meta'){if(x.del)return;
     if(id==='settings'){const mine=db.settings.ab||{};const v=x.v;v.ab=Object.assign({},v.ab||{});PRIV.forEach(k=>{if(mine[k]!==undefined)v.ab[k]=mine[k]});db.settings=v}
-    else if(id==='seq')db.seq=Object.assign({sale:0,purchase:0},x.v);return}
+    else if(id==='seq')db.seq=Object.assign({sale:0,purchase:0},x.v);
+    else if(id.startsWith('seen.')){db.seen=db.seen||{};db.seen[id.slice(5)]=x.v}return}
   if(!COLS.includes(col))return;const arr=db[col];const k=arr.findIndex(r=>r.id===id);
   if(x.del){if(k>=0)arr.splice(k,1)}else if(k>=0)arr[k]=x.v;else arr.push(x.v);
 }
@@ -1034,6 +1037,7 @@ async function applyUpdate(){toast('⬆️ بيحدّث...');
   try{const r=await navigator.serviceWorker?.getRegistration();if(r)await r.update();const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}catch(e){}
   location.reload()}
 const NOTES=[
+  ['2.6',['في صفحة المستخدمين بقيت تشوف مين أونلاين دلوقتي 🟢 ومن أنهي جهاز (موبايل/كمبيوتر)، واللي مش أونلاين بيظهر آخر ظهور ليه']],
   ['2.5',['أسماء الإدارة وأرقامهم في البنر بقت تتعدل من الإعدادات ← البنر (الاسم جنب الرقم)، ولو دوست على رقم بيتصل']],
   ['2.4',['الرصيد مفتوح: تقدر تبيع أي صنف حتى لو رصيده صفر أو بالسالب من غير أي رسالة']],
   ['2.3',['زرار «تعديل فاتورة» في الرئيسية — بحث برقم الفاتورة أو اسم العميل أو كوده أو تليفونه أو الصنف','خانة كود العميل في الفاتورة: اكتب الكود والعميل يتختار لوحده']],
@@ -1058,6 +1062,13 @@ function afterUpdateNotice(){try{const seen=localStorage.getItem('amana_seen_ver
   localStorage.setItem('amana_seen_ver',APP_VERSION)}catch(e){}}
 function scheduleSync(){if(applying||!ab().utoken)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(),600)}
 function busyUI(){return $('#modal').classList.contains('on')||(/^#(sale|purchase|edit)/.test(location.hash)&&cur&&!cur.id&&cur.lines.length)}
+function devId(){let d=localStorage.getItem('amana_dev');if(!d){d=Math.random().toString(36).slice(2,8);localStorage.setItem('amana_dev',d)}return d}
+function devKind(){return window.Android?'موبايل':/Electron/i.test(navigator.userAgent)?'كمبيوتر':/Mobi|Android|iPhone/i.test(navigator.userAgent)?'موبايل (متصفح)':'متصفح'}
+function touchSeen(){const u=ab().user;if(!u)return;db.seen=db.seen||{};const k=u+'~'+devId(),o=db.seen[k];if(!o||Date.now()-o.t>60000)db.seen[k]={u,dev:devKind(),t:Date.now()}}
+const ONLINE_MS=150000;
+function userSeen(u){const l=Object.values(db.seen||{}).filter(x=>x.u===u);const on=l.filter(x=>Date.now()-x.t<ONLINE_MS);const last=Math.max(0,...l.map(x=>x.t));return {on,last}}
+function seenAgo(t){if(!t)return 'مدخلش من الإصدار ده';const m=Math.round((Date.now()-t)/60000);return 'آخر ظهور: '+(m<60?`من ${m} دقيقة`:m<1440?`من ${Math.round(m/60)} ساعة`:fdt(t))}
+function seenBadge(u){const {on,last}=userSeen(u);return on.length?`<span style="color:#1f8a4c;font-weight:bold;font-size:13px">🟢 أونلاين دلوقتي — ${esc([...new Set(on.map(x=>x.dev))].join(' + '))}</span>`:`<span class="muted" style="font-size:13px">⚪ ${seenAgo(last)}</span>`}
 async function syncNow(manual){
   const a=ab();if(!a.utoken||!gsURL()){syncSt('');if(manual)syncInfo();return}
   if(syncing){syncAgain=true;return}
@@ -1093,7 +1104,7 @@ async function syncNow(manual){
       try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
       recsAll=r.recs;
     }
-    const now=Date.now(),m=snapMap(),changes=[];
+    touchSeen();const now=Date.now(),m=snapMap(),changes=[];
     for(const [k,v] of Object.entries(m))if(st.base[k]!==hsh(v))changes.push({k,v:JSON.parse(v),u:now});
     for(const k of Object.keys(st.base))if(!(k in m))changes.push({k,del:1,u:now});
     // الدفعات الكبيرة تتقسم
@@ -1124,7 +1135,7 @@ function restore(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{cons
 function resetAll(){if(prompt('⚠️ كل البيانات هتتمسح'+(ab().token?' من كل الأجهزة المتزامنة':'')+'.\nاكتب كلمة "مسح" للتأكيد')!=='مسح')return;db=defaultDB();save();route();toast('اتمسح كل شيء')}
 function logPage(){$('#app').innerHTML=`<div class="card"><h2>📝 سجل التعديلات</h2><div class="tbl"><table><tr><th>الوقت</th><th>العملية</th></tr>${db.log.map(l=>`<tr><td>${new Date(l.d).toLocaleString('ar-EG')}</td><td>${esc(l.m)}</td></tr>`).join('')}</table></div></div>`}
 
-const APP_VERSION='2.5';
+const APP_VERSION='2.6';
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
   let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloaded&&!busyUI()){reloaded=true;location.reload()}});
