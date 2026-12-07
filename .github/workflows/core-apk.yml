@@ -1,6 +1,6 @@
 # تطبيق M saeed Core — بيتبني هنا علشان يتوقّع بنفس مفتاح تطبيق مصنع الأمانة الثابت
 # الكود نفسه في ريبو msaeed-network (فولدر core)، والتحديث بيتسطب فوق القديم من غير مشاكل
-name: M saeed Core APK
+name: Abo Jaser Core APK
 on:
   workflow_dispatch:
   push:
@@ -45,4 +45,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete core-apk-latest --yes --cleanup-tag -R ${{ github.repository }} || true
-          gh release create core-apk-latest MSaeed-Core-*.apk -R ${{ github.repository }} --title "M saeed Core APK" --notes "تطبيق M saeed Core — تصميم المهندس أبو جاسر" --latest=false
+          gh release create core-apk-latest MSaeed-Core-*.apk -R ${{ github.repository }} --title "Abo Jaser Core APK" --notes "تطبيق M saeed Core — تصميم المهندس أبو جاسر" --latest=false
