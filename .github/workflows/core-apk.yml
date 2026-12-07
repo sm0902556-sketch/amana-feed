@@ -1,0 +1,48 @@
+# تطبيق M saeed Core — بيتبني هنا علشان يتوقّع بنفس مفتاح تطبيق مصنع الأمانة الثابت
+# الكود نفسه في ريبو msaeed-network (فولدر core)، والتحديث بيتسطب فوق القديم من غير مشاكل
+name: M saeed Core APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/core-apk.yml', 'core-apk.txt']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: sm0902556-sketch/msaeed-network, path: src }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: مفتاح التوقيع الثابت
+        env: { KS: "${{ secrets.ANDROID_KEYSTORE_B64 }}" }
+        run: |
+          if [ -z "$KS" ]; then echo "::error::مفيش ANDROID_KEYSTORE_B64"; exit 1; fi
+          echo "$KS" | base64 -d > src/core/app/msaeed-core.keystore
+      - name: نسخة البرنامج جوه التطبيق
+        working-directory: src/core
+        run: |
+          mkdir -p app/src/main/assets/www
+          cp public/index.html public/engine.js public/manifest.json public/icon.svg app/src/main/assets/www/
+          node -e "console.log(require('./package.json').version)" > app/src/main/assets/www/www.version
+      - name: Build APK
+        working-directory: src/core
+        env:
+          CORE_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          CORE_KS_ALIAS: amana
+        run: gradle assembleDebug --no-daemon
+      - run: |
+          VER=$(grep versionName src/core/app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
+          cp src/core/app/build/outputs/apk/debug/app-debug.apk "MSaeed-Core-$VER.apk"
+          echo "VER=$VER" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with: { name: msaeed-core-apk, path: "MSaeed-Core-*.apk" }
+      - name: Publish (التطبيق بيشيّك على core-apk-latest للتحديث)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete core-apk-latest --yes --cleanup-tag -R ${{ github.repository }} || true
+          gh release create core-apk-latest MSaeed-Core-*.apk -R ${{ github.repository }} --title "M saeed Core APK" --notes "تطبيق M saeed Core — تصميم المهندس أبو جاسر" --latest=false
