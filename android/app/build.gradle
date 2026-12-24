@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.msaeed.amana'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.msaeed.amana'
+        minSdk 24
+        targetSdk 34
+        // رقم نسخة التطبيق: بيتغير بس لما كود الأندرويد نفسه يتغير (android/version.txt)
+        versionCode(rootProject.file('version.txt').text.trim().toInteger())
+        versionName '1.2'
+    }
+    signingConfigs {
+        release {
+            storeFile file('amana.jks')
+            storePassword System.getenv('KEYSTORE_PASS')
+            keyAlias 'amana'
+            keyPassword System.getenv('KEYSTORE_PASS')
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.release }
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
